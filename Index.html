@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Motor de Mapas</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  :root{--fundo:#fff;--texto:#14281d;--acao:#0b6e4f;color-scheme:light dark}
+  @media (prefers-color-scheme:dark){:root{--fundo:#14201a;--texto:#eaf3ee}}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{display:flex;flex-direction:column;background:var(--fundo);color:var(--texto);font:16px system-ui,sans-serif}
+  form{display:flex;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 10px 10px}
+  input{flex:1;min-width:0}
+  input,button{font:inherit;padding:10px;border-radius:8px;border:2px solid var(--acao)}
+  button{background:var(--acao);color:#fff}
+  #mapa{flex:1;min-height:0}
+  #aviso{margin:0;padding:6px 10px calc(6px + env(safe-area-inset-bottom));min-height:2em}
+</style>
+</head>
+<body>
+<form id="busca">
+  <input id="lugar" type="search" placeholder="Cidade ou rua" aria-label="Cidade ou rua">
+  <button>Buscar</button>
+  <button type="button" id="aqui">Onde estou</button>
+</form>
+<div id="mapa"></div>
+<p id="aviso" role="status">Toque no mapa para ver as coordenadas.</p>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const aviso = document.getElementById('aviso');
+let mapa, marcador;
+
+function criarMapa() {
+  mapa = L.map('mapa').setView([-14.235, -51.925], 4);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; colaboradores do <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+  }).addTo(mapa);
+  mapa.on('click', e => marcar(e.latlng.lat, e.latlng.lng, 'Ponto escolhido'));
+}
+
+function marcar(lat, lng, nome) {
+  if (marcador) marcador.remove();
+  marcador = L.marker([lat, lng]).addTo(mapa);
+  aviso.textContent = `${nome}: ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+}
+
+async function buscarLugar(texto) {
+  aviso.textContent = 'Buscando...';
+  try {
+    const url = 'https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(texto);
+    const resposta = await fetch(url);
+    if (!resposta.ok) throw new Error(resposta.status);
+    const [achado] = await resposta.json();
+    if (!achado) {
+      aviso.textContent = 'Lugar não encontrado. Tente outro nome.';
+      return;
+    }
+    const lat = Number(achado.lat), lng = Number(achado.lon);
+    mapa.setView([lat, lng], 15);
+    marcar(lat, lng, achado.display_name);
+  } catch {
+    aviso.textContent = 'A busca falhou. Verifique a internet e tente de novo.';
+  }
+}
+
+function localizar() {
+  if (!navigator.geolocation) {
+    aviso.textContent = 'Este navegador não informa a localização.';
+    return;
+  }
+  aviso.textContent = 'Procurando você...';
+  navigator.geolocation.getCurrentPosition(
+    p => {
+      mapa.setView([p.coords.latitude, p.coords.longitude], 16);
+      marcar(p.coords.latitude, p.coords.longitude, 'Você está aqui');
+    },
+    () => aviso.textContent = 'Não consegui sua localização. Libere a permissão no navegador.'
+  );
+}
+
+criarMapa();
+document.getElementById('busca').addEventListener('submit', e => {
+  e.preventDefault();
+  const texto = document.getElementById('lugar').value.trim();
+  if (texto) buscarLugar(texto);
+});
+document.getElementById('aqui').addEventListener('click', localizar);
+</script>
+</body>
+</html>
